@@ -114,7 +114,7 @@ function makeSession(save, levelId, endless, wave = 1) {
     sector,
     time: 0,
     score: 0,
-    lives: 3,
+    lives: 4,
     combo: 1,
     comboTimer: 0,
     bricksBrokenRun: 0,
@@ -172,7 +172,7 @@ export function PlayPage() {
   const [hud, setHud] = useState({
     name: stateRef.current.lvl.name,
     score: 0,
-    lives: 3,
+    lives: 4,
     combo: 1,
     bossHp: stateRef.current.boss?.hp || 0,
     bossMax: stateRef.current.boss?.maxHp || 0,
@@ -214,7 +214,7 @@ export function PlayPage() {
     setHud({
       name: s.lvl.name,
       score: 0,
-      lives: 3,
+      lives: 4,
       combo: 1,
       bossHp: s.boss?.hp || 0,
       bossMax: s.boss?.maxHp || 0,

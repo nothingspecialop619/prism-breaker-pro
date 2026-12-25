@@ -107,7 +107,7 @@ export const LEVELS = PATTERNS.map((grid, i) => {
     accent: sector.accent,
     grid,
     boss,
-    ballSpeed: Math.min(540, 345 + i * 7.5),
+    ballSpeed: Math.min(520, 265 + i * 9.5),
     gemReward: 40 + num * 8 + (boss ? boss.gemBonus : 0),
     star2Score: 1800 + num * 350,
     star3Score: 2900 + num * 520,
