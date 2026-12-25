@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background: #050712;
+    color: #f1f5f9;
+    font-family: 'Inter', system-ui, sans-serif;
+    scroll-behavior: smooth;
+  }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(ellipse 80% 45% at 15% -5%, rgba(34, 211, 238, 0.14), transparent 60%),
+      radial-gradient(ellipse 75% 45% at 88% 12%, rgba(244, 114, 182, 0.13), transparent 60%),
+      radial-gradient(ellipse 65% 45% at 55% 100%, rgba(167, 139, 250, 0.12), transparent 60%),
+      #050712;
+  }
+}
+
+@layer components {
+  .pb-title {
+    font-family: 'Orbitron', 'Space Grotesk', system-ui, sans-serif;
+  }
+  .pb-grad {
+    background: linear-gradient(115deg, #67e8f9 0%, #a78bfa 50%, #f472b6 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .pb-card {
+    @apply rounded-2xl border border-edge bg-slab/90 backdrop-blur-md;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52);
+  }
+  .pb-btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-6 py-3 font-semibold text-white transition hover:brightness-110 active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed;
+    background: linear-gradient(135deg, #06b6d4 0%, #8b5cf6 52%, #ec4899 100%);
+    box-shadow: 0 4px 24px rgba(139, 92, 246, 0.35);
+  }
+  .pb-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-cyanfx/40 bg-slab/80 px-5 py-2.5 font-medium text-cyan-200 transition hover:border-cyanfx hover:bg-cyanfx/10;
+  }
+}
