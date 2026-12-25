@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Play } from 'lucide-react';
+import { GoogleSaveButton } from './GoogleSaveButton';
 
 const NAV = [
   ['/', 'Home'],
@@ -49,9 +50,12 @@ export function Layout({ children }) {
             ))}
           </nav>
 
-          <Link to="/play" className="pb-btn py-2 px-4 text-xs sm:text-sm shrink-0">
-            <Play className="w-3.5 h-3.5 fill-current" /> Play Now
-          </Link>
+          <div className="flex items-center gap-2 shrink-0">
+            <GoogleSaveButton />
+            <Link to="/play" className="pb-btn py-2 px-4 text-xs sm:text-sm shrink-0">
+              <Play className="w-3.5 h-3.5 fill-current" /> Play Now
+            </Link>
+          </div>
         </div>
 
         <nav className="flex md:hidden items-center justify-center gap-1 border-t border-edge/60 px-2 py-1.5 bg-vault/95">
