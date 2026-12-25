@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Play, RotateCcw, Pause, Volume2, VolumeX, Trophy, Star, Sparkles, Grid, Wrench, ArrowRight, Heart } from 'lucide-react';
+import { Play, RotateCcw, Pause, Volume2, VolumeX, Trophy, Star, Sparkles, Grid, Wrench, ArrowRight, Heart, Maximize2, Minimize2 } from 'lucide-react';
 import { LEVELS, SECTORS, PADDLES, BALL_TRAILS, buildEndlessGrid } from '../lib/gameData';
 import { loadSave, writeSave } from '../lib/storage';
 import { playSfx } from '../lib/sound';
@@ -154,6 +154,7 @@ export function PlayPage() {
   const reqLevel = Math.max(1, Math.min(LEVELS.length, parseInt(params.get('level') || '', 10) || 1));
 
   const canvasRef = useRef(null);
+  const shellRef = useRef(null);
   const saveRef = useRef(loadSave());
   const initialLevel = params.get('level') ? reqLevel : Math.min(LEVELS.length, saveRef.current.highestLevel || 1);
   const stateRef = useRef(makeSession(saveRef.current, initialLevel, endless, 1));
@@ -163,6 +164,7 @@ export function PlayPage() {
   const lastRef = useRef(0);
 
   const [soundOn, setSoundOn] = useState(true);
+  const [isFs, setIsFs] = useState(false);
   const [uiPhase, setUiPhase] = useState('idle'); // idle | playing | paused | win | over
   const [hud, setHud] = useState({
     name: stateRef.current.lvl.name,
@@ -282,6 +284,26 @@ export function PlayPage() {
     setUiPhase(won ? 'win' : 'over');
   }, []);
 
+  const enterFs = useCallback(() => {
+    try {
+      const el = shellRef.current;
+      if (el && !document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    } catch {}
+  }, []);
+
+  const toggleFs = useCallback(() => {
+    try {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else enterFs();
+    } catch {}
+  }, [enterFs]);
+
+  useEffect(() => {
+    const fn = () => setIsFs(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', fn);
+    return () => document.removeEventListener('fullscreenchange', fn);
+  }, []);
+
   const togglePause = useCallback(() => {
     const s = stateRef.current;
     if (uiPhase === 'playing') {
@@ -295,27 +317,29 @@ export function PlayPage() {
 
   useEffect(() => {
     const kd = (e) => {
-      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keysRef.current.left = true;
-      else if (e.code === 'ArrowRight' || e.code === 'KeyD') keysRef.current.right = true;
-      else if (e.code === 'Space') {
-        e.preventDefault();
-        if (uiPhase === 'idle') setUiPhase('playing');
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+      if (e.code === 'ArrowLeft') keysRef.current.left = true;
+      else if (e.code === 'ArrowRight') keysRef.current.right = true;
+      else if (['Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
+        if (uiPhase === 'idle') { enterFs(); setUiPhase('playing'); }
         else if (uiPhase === 'playing') launchStuckBalls();
+      } else if (e.code === 'KeyF') {
+        toggleFs();
       } else if (e.code === 'KeyP') {
         togglePause();
       }
     };
     const ku = (e) => {
-      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keysRef.current.left = false;
-      else if (e.code === 'ArrowRight' || e.code === 'KeyD') keysRef.current.right = false;
+      if (e.code === 'ArrowLeft') keysRef.current.left = false;
+      else if (e.code === 'ArrowRight') keysRef.current.right = false;
     };
-    window.addEventListener('keydown', kd);
+    window.addEventListener('keydown', kd, { passive: false });
     window.addEventListener('keyup', ku);
     return () => {
       window.removeEventListener('keydown', kd);
       window.removeEventListener('keyup', ku);
     };
-  }, [uiPhase, launchStuckBalls, togglePause]);
+  }, [uiPhase, launchStuckBalls, togglePause, toggleFs, enterFs]);
 
   // Main 60fps canvas loop
   useEffect(() => {
@@ -981,9 +1005,16 @@ export function PlayPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-3 sm:px-4 py-4 space-y-3">
+    <div
+      ref={shellRef}
+      className={
+        isFs
+          ? 'fixed inset-0 z-50 bg-vault flex flex-col p-2 sm:p-3 gap-2 overflow-hidden'
+          : 'mx-auto max-w-[1320px] px-3 sm:px-4 py-4 space-y-3'
+      }
+    >
       {/* HUD */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-card px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-card px-4 py-2 shrink-0">
         <div className="flex items-center gap-3">
           <div className="pb-title text-sm font-bold pb-grad">{hud.name}</div>
           {hud.combo > 1 && (
@@ -1001,6 +1032,9 @@ export function PlayPage() {
           <Link to="/levels" className="rounded-lg border border-edge bg-vault p-1.5 text-cyan-200 hover:border-cyanfx/60" title="All Levels">
             <Grid className="w-4 h-4" />
           </Link>
+          <button type="button" onClick={toggleFs} className="rounded-lg border border-edge bg-vault p-1.5 text-cyan-200" aria-label="Fullscreen">
+            {isFs ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
           <button type="button" onClick={togglePause} className="rounded-lg border border-edge bg-vault p-1.5 text-cyan-200" aria-label="Pause">
             <Pause className="w-4 h-4" />
           </button>
@@ -1010,143 +1044,164 @@ export function PlayPage() {
         </div>
       </div>
 
-      {/* Active Power-Up Chips */}
-      {(hud.laser > 0 || hud.shield > 0 || hud.wide > 0 || hud.slow > 0) && (
-        <div className="flex flex-wrap gap-2 text-[11px] font-bold">
-          {hud.laser > 0 && <span className="rounded-full bg-pink-950/80 border border-prism/50 px-3 py-0.5 text-pink-200">Twin Laser {hud.laser}s</span>}
-          {hud.shield > 0 && <span className="rounded-full bg-violet-950/80 border border-violetfx/50 px-3 py-0.5 text-violet-200">Aegis Floor {hud.shield}s</span>}
-          {hud.wide > 0 && <span className="rounded-full bg-emerald-950/80 border border-emeraldfx/50 px-3 py-0.5 text-emerald-200">Wide Paddle {hud.wide}s</span>}
-          {hud.slow > 0 && <span className="rounded-full bg-amber-950/80 border border-amberfx/50 px-3 py-0.5 text-amber-200">Prism Slow {hud.slow}s</span>}
-        </div>
-      )}
+      {/* Main Arena + Side Panel */}
+      <div className={isFs ? 'flex-1 min-h-0 flex flex-col lg:flex-row gap-2' : 'flex flex-col lg:flex-row gap-3 items-stretch'}>
+        {/* Canvas Arena */}
+        <div
+          className={`relative rounded-2xl border-2 border-cyanfx/40 overflow-hidden shadow-2xl bg-vault select-none touch-none flex-1 min-w-0 flex items-center justify-center ${isFs ? 'min-h-0' : ''}`}
+          onMouseMove={(e) => movePaddleToClientX(e.clientX)}
+          onMouseDown={(e) => {
+            movePaddleToClientX(e.clientX);
+            if (uiPhase === 'playing') launchStuckBalls();
+          }}
+          onTouchMove={(e) => {
+            if (e.touches[0]) { e.preventDefault(); movePaddleToClientX(e.touches[0].clientX); }
+          }}
+          onTouchStart={(e) => {
+            if (e.touches[0]) movePaddleToClientX(e.touches[0].clientX);
+            if (uiPhase === 'playing') launchStuckBalls();
+          }}
+        >
+          <canvas ref={canvasRef} width={W} height={H} className={isFs ? 'max-w-full max-h-full w-auto h-auto object-contain block cursor-crosshair' : 'w-full h-auto block cursor-crosshair'} />
 
-      {/* Canvas Arena */}
-      <div
-        className="relative rounded-3xl border-2 border-cyanfx/40 overflow-hidden shadow-2xl bg-vault select-none touch-none"
-        onMouseMove={(e) => movePaddleToClientX(e.clientX)}
-        onMouseDown={(e) => {
-          movePaddleToClientX(e.clientX);
-          if (uiPhase === 'playing') launchStuckBalls();
-        }}
-        onTouchMove={(e) => {
-          if (e.touches[0]) { e.preventDefault(); movePaddleToClientX(e.touches[0].clientX); }
-        }}
-        onTouchStart={(e) => {
-          if (e.touches[0]) movePaddleToClientX(e.touches[0].clientX);
-          if (uiPhase === 'playing') launchStuckBalls();
-        }}
-      >
-        <canvas ref={canvasRef} width={W} height={H} className="w-full h-auto block cursor-crosshair" />
-
-        {/* Boss HP bar */}
-        {uiPhase === 'playing' && hud.bossMax > 0 && (
-          <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 w-72 max-w-[76%] space-y-1 text-center">
-            <div className="pb-title text-[10px] font-bold text-pink-200 tracking-widest uppercase">
-              {hud.bossName} ({hud.bossHp}/{hud.bossMax})
-            </div>
-            <div className="h-2.5 rounded-full bg-vault/90 border border-prism/60 overflow-hidden">
-              <div className="h-full bg-gradient-to-r from-prism to-amberfx transition-all" style={{ width: `${(hud.bossHp / hud.bossMax) * 100}%` }} />
-            </div>
-          </div>
-        )}
-
-        {/* Stuck ball launch hint */}
-        {uiPhase === 'playing' && hud.stuck && (
-          <div className="pointer-events-none absolute bottom-20 left-1/2 -translate-x-1/2 rounded-full bg-vault/80 border border-cyanfx/50 px-4 py-1 text-[11px] font-bold text-cyan-200 tracking-wide">
-            Click / Tap / Space to Launch Ball
-          </div>
-        )}
-
-        {/* Idle Overlay */}
-        {uiPhase === 'idle' && (
-          <div className="absolute inset-0 bg-vault/70 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center space-y-4">
-            <span className="rounded-full border border-cyanfx/45 bg-cyanfx/15 px-3.5 py-1 text-[11px] font-bold uppercase tracking-widest text-cyan-200">
-              {endless ? 'Endless Survival Mode' : `Level ${stateRef.current.lvl.id} of 25`}
-            </span>
-            <h1 className="pb-title text-3xl sm:text-5xl font-extrabold pb-grad">{hud.name}</h1>
-            <p className="max-w-md text-xs sm:text-sm text-slate-200">
-              Move with <strong>Mouse, Touch, or A / D / Arrow Keys</strong>. Click or press <strong>Space</strong> to launch. Shatter every crystal brick &amp; boss core!
-            </p>
-            <div className="flex flex-wrap justify-center gap-3">
-              <button type="button" onClick={() => setUiPhase('playing')} className="pb-btn px-9 py-3.5 text-base">
-                <Play className="w-5 h-5 fill-current" /> Start Stage
-              </button>
-              <Link to="/levels" className="pb-ghost px-5 py-3.5 text-sm">
-                <Grid className="w-4 h-4" /> Select Level
-              </Link>
-            </div>
-          </div>
-        )}
-
-        {/* Pause Overlay */}
-        {uiPhase === 'paused' && (
-          <div className="absolute inset-0 bg-vault/80 backdrop-blur-sm flex flex-col items-center justify-center gap-4">
-            <div className="pb-title text-3xl font-bold pb-grad">Paused</div>
-            <div className="flex gap-3">
-              <button type="button" onClick={togglePause} className="pb-btn px-7 py-3 text-sm">Resume</button>
-              <button type="button" onClick={() => loadLevel(stateRef.current.lvl.id, endless, 1, true)} className="pb-ghost px-5 py-3 text-sm">
-                <RotateCcw className="w-4 h-4" /> Restart
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Win / Game Over Overlay */}
-        {(uiPhase === 'win' || uiPhase === 'over') && result && (
-          <div className="absolute inset-0 bg-vault/85 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="pb-card max-w-md w-full p-6 text-center space-y-4 border-cyanfx/50">
-              {result.won ? (
-                <div className="flex justify-center gap-1.5">
-                  {[1, 2, 3].map((n) => (
-                    <Star key={n} className={`w-9 h-9 ${n <= result.stars ? 'text-amberfx fill-amberfx' : 'text-slate-600'}`} />
-                  ))}
-                </div>
-              ) : (
-                <Trophy className="w-11 h-11 mx-auto text-slate-400" />
-              )}
-
-              <div>
-                <h2 className="pb-title text-2xl font-bold pb-grad">
-                  {result.won ? 'Stage Cleared!' : 'Vault Breach'}
-                </h2>
-                <p className="text-xs text-slate-300 mt-1">
-                  Score: <strong>{result.score.toLocaleString()}</strong> • {result.endless ? `Reached Wave ${result.wave}` : `Level ${result.levelId}`}
-                </p>
+          {/* Boss HP bar */}
+          {uiPhase === 'playing' && hud.bossMax > 0 && (
+            <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 w-72 max-w-[76%] space-y-1 text-center">
+              <div className="pb-title text-[10px] font-bold text-pink-200 tracking-widest uppercase">
+                {hud.bossName} ({hud.bossHp}/{hud.bossMax})
               </div>
-
-              <div className="inline-flex items-center gap-2 rounded-full border border-cyanfx/40 bg-cyanfx/10 px-4 py-1.5 text-xs font-bold text-cyan-200">
-                <Sparkles className="w-4 h-4 text-amberfx" /> +{result.earnedGems} Prism Gems ({result.totalGems} total)
+              <div className="h-2.5 rounded-full bg-vault/90 border border-prism/60 overflow-hidden">
+                <div className="h-full bg-gradient-to-r from-prism to-amberfx transition-all" style={{ width: `${(hud.bossHp / hud.bossMax) * 100}%` }} />
               </div>
+            </div>
+          )}
 
-              <div className="flex flex-wrap justify-center gap-2">
-                {result.won && result.hasNext ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextId = result.levelId + 1;
-                      setParams({ level: String(nextId) });
-                      loadLevel(nextId, false, 1, true);
-                    }}
-                    className="pb-btn px-6 py-2.5 text-xs"
-                  >
-                    Level {result.levelId + 1} <ArrowRight className="w-4 h-4" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => loadLevel(result.levelId, result.endless, 1, true)}
-                    className="pb-btn px-6 py-2.5 text-xs"
-                  >
-                    <RotateCcw className="w-4 h-4" /> Play Again
-                  </button>
-                )}
-                <Link to="/lab" className="pb-ghost px-4 py-2.5 text-xs">
-                  <Wrench className="w-4 h-4" /> Prism Lab
+          {/* Idle Overlay */}
+          {uiPhase === 'idle' && (
+            <div className="absolute inset-0 bg-vault/70 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center space-y-4">
+              <span className="rounded-full border border-cyanfx/45 bg-cyanfx/15 px-3.5 py-1 text-[11px] font-bold uppercase tracking-widest text-cyan-200">
+                {endless ? 'Fullscreen Endless Mode' : `Fullscreen • Level ${stateRef.current.lvl.id} of 25`}
+              </span>
+              <h1 className="pb-title text-3xl sm:text-5xl font-extrabold pb-grad">{hud.name}</h1>
+              <p className="max-w-md text-xs sm:text-sm text-slate-200">
+                Move with <strong>← → Arrows / Mouse / Touch</strong>. Launch ball with <strong>WASD / Space / Click</strong>!
+              </p>
+              <div className="flex flex-wrap justify-center gap-3">
+                <button type="button" onClick={() => { enterFs(); setUiPhase('playing'); }} className="pb-btn px-9 py-3.5 text-base">
+                  <Play className="w-5 h-5 fill-current" /> Play Fullscreen
+                </button>
+                <Link to="/levels" className="pb-ghost px-5 py-3.5 text-sm">
+                  <Grid className="w-4 h-4" /> Select Level
                 </Link>
               </div>
             </div>
+          )}
+
+          {/* Pause Overlay */}
+          {uiPhase === 'paused' && (
+            <div className="absolute inset-0 bg-vault/80 backdrop-blur-sm flex flex-col items-center justify-center gap-4">
+              <div className="pb-title text-3xl font-bold pb-grad">Paused</div>
+              <div className="flex gap-3">
+                <button type="button" onClick={togglePause} className="pb-btn px-7 py-3 text-sm">Resume</button>
+                <button type="button" onClick={() => loadLevel(stateRef.current.lvl.id, endless, 1, true)} className="pb-ghost px-5 py-3 text-sm">
+                  <RotateCcw className="w-4 h-4" /> Restart
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Win / Game Over Overlay */}
+          {(uiPhase === 'win' || uiPhase === 'over') && result && (
+            <div className="absolute inset-0 bg-vault/85 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="pb-card max-w-md w-full p-6 text-center space-y-4 border-cyanfx/50">
+                {result.won ? (
+                  <div className="flex justify-center gap-1.5">
+                    {[1, 2, 3].map((n) => (
+                      <Star key={n} className={`w-9 h-9 ${n <= result.stars ? 'text-amberfx fill-amberfx' : 'text-slate-600'}`} />
+                    ))}
+                  </div>
+                ) : (
+                  <Trophy className="w-11 h-11 mx-auto text-slate-400" />
+                )}
+
+                <div>
+                  <h2 className="pb-title text-2xl font-bold pb-grad">
+                    {result.won ? 'Stage Cleared!' : 'Vault Breach'}
+                  </h2>
+                  <p className="text-xs text-slate-300 mt-1">
+                    Score: <strong>{result.score.toLocaleString()}</strong> • {result.endless ? `Reached Wave ${result.wave}` : `Level ${result.levelId}`}
+                  </p>
+                </div>
+
+                <div className="inline-flex items-center gap-2 rounded-full border border-cyanfx/40 bg-cyanfx/10 px-4 py-1.5 text-xs font-bold text-cyan-200">
+                  <Sparkles className="w-4 h-4 text-amberfx" /> +{result.earnedGems} Prism Gems ({result.totalGems} total)
+                </div>
+
+                <div className="flex flex-wrap justify-center gap-2">
+                  {result.won && result.hasNext ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextId = result.levelId + 1;
+                        setParams({ level: String(nextId) });
+                        loadLevel(nextId, false, 1, true);
+                      }}
+                      className="pb-btn px-6 py-2.5 text-xs"
+                    >
+                      Level {result.levelId + 1} <ArrowRight className="w-4 h-4" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => loadLevel(result.levelId, result.endless, 1, true)}
+                      className="pb-btn px-6 py-2.5 text-xs"
+                    >
+                      <RotateCcw className="w-4 h-4" /> Play Again
+                    </button>
+                  )}
+                  <Link to="/lab" className="pb-ghost px-4 py-2.5 text-xs">
+                    <Wrench className="w-4 h-4" /> Prism Lab
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Side Status & Control Rail (outside canvas!) */}
+        <aside className="pb-card p-3 lg:w-44 shrink-0 flex flex-row lg:flex-col justify-between gap-2.5">
+          <div className="flex flex-row lg:flex-col gap-2 w-full">
+            <div className="hidden lg:block text-[10px] font-bold uppercase tracking-widest text-cyan-300 px-1">Actions</div>
+            <button
+              type="button"
+              onClick={launchStuckBalls}
+              disabled={uiPhase !== 'playing' || !hud.stuck}
+              className={`rounded-xl border px-3 py-2.5 text-left text-xs font-bold transition ${
+                uiPhase === 'playing' && hud.stuck
+                  ? 'border-cyanfx bg-cyanfx/20 text-white'
+                  : 'border-edge bg-vault text-slate-500'
+              }`}
+            >
+              <div className="font-mono text-[10px] text-cyan-300">[WASD / Space]</div>
+              <div className="mt-0.5">{hud.stuck ? 'Launch Ball' : 'In Play'}</div>
+            </button>
+
+            <div className="flex flex-row lg:flex-col gap-1.5 text-[10px] font-bold">
+              {hud.laser > 0 && <span className="rounded-lg bg-pink-950/80 border border-prism/50 px-2.5 py-1 text-pink-200">Laser {hud.laser}s</span>}
+              {hud.shield > 0 && <span className="rounded-lg bg-violet-950/80 border border-violetfx/50 px-2.5 py-1 text-violet-200">Shield {hud.shield}s</span>}
+              {hud.wide > 0 && <span className="rounded-lg bg-emerald-950/80 border border-emeraldfx/50 px-2.5 py-1 text-emerald-200">Wide {hud.wide}s</span>}
+              {hud.slow > 0 && <span className="rounded-lg bg-amber-950/80 border border-amberfx/50 px-2.5 py-1 text-amber-200">Slow {hud.slow}s</span>}
+            </div>
           </div>
-        )}
+
+          <div className="hidden lg:block border-t border-edge/70 pt-2.5 space-y-1 text-[10px] text-slate-400">
+            <div className="font-bold uppercase tracking-widest text-slate-300">Controls</div>
+            <div><strong className="text-white">← →</strong> Move Paddle</div>
+            <div><strong className="text-white">WASD / Click</strong> Launch</div>
+            <div><strong className="text-white">F</strong> Fullscreen • <strong className="text-white">P</strong> Pause</div>
+            <div className="pt-1 text-cyan-300">Bricks left: {hud.remaining}</div>
+          </div>
+        </aside>
       </div>
     </div>
   );
