@@ -131,6 +131,9 @@ function makeSession(save, levelId, endless, wave = 1) {
     wideTimer: 0,
     shieldTimer: 0,
     slowTimer: 0,
+    charge: 25,
+    novaBeam: 0,
+    novaBeamX: W / 2,
     lasers: [],
     enemyOrbs: [],
     powerups: [],
@@ -180,6 +183,7 @@ export function PlayPage() {
     slow: 0,
     stuck: true,
     remaining: 0,
+    charge: 25,
   });
   const [result, setResult] = useState(null);
 
@@ -315,12 +319,43 @@ export function PlayPage() {
     }
   }, [uiPhase]);
 
+  const castNovaBeam = useCallback(() => {
+    const s = stateRef.current;
+    if (s.phase !== 'playing' || s.charge < 100) return;
+    s.charge = 0;
+    s.novaBeam = 0.45;
+    s.novaBeamX = s.paddle.x;
+    s.shake = 14;
+    for (const b of s.bricks) {
+      if (b.alive && b.kind !== 'steel' && Math.abs(b.x + b.w / 2 - s.novaBeamX) < 62) {
+        b.hp = 0; b.alive = false; s.bricksBrokenRun += 1; s.score += 180;
+      }
+    }
+    if (s.boss && s.boss.hp > 0 && Math.abs(s.boss.x - s.novaBeamX) < 95) {
+      s.boss.hp = Math.max(0, s.boss.hp - 5); s.boss.flash = 0.25;
+      s.floaters.push({ x: s.boss.x, y: s.boss.y - 30, text: 'NOVA BEAM -5!', color: '#FDE047', life: 1.0 });
+    }
+    s.floaters.push({ x: s.novaBeamX, y: H / 2, text: 'PRISM NOVA BEAM!', color: '#67E8F9', life: 0.9 });
+    playSfx('nova', soundRef.current);
+  }, []);
+
+  const castEmergencyShield = useCallback(() => {
+    const s = stateRef.current;
+    if (s.phase !== 'playing' || s.charge < 50) return;
+    s.charge -= 50;
+    s.shieldTimer = Math.max(s.shieldTimer, 6.5);
+    s.floaters.push({ x: s.paddle.x, y: PADDLE_Y - 28, text: 'AEGIS BARRIER!', color: '#A78BFA', life: 0.85 });
+    playSfx('powerup', soundRef.current);
+  }, []);
+
   useEffect(() => {
     const kd = (e) => {
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
       if (e.code === 'ArrowLeft') keysRef.current.left = true;
       else if (e.code === 'ArrowRight') keysRef.current.right = true;
-      else if (['Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
+      else if (e.code === 'KeyW') castNovaBeam();
+      else if (e.code === 'KeyD') castEmergencyShield();
+      else if (['Space', 'KeyA', 'KeyS'].includes(e.code)) {
         if (uiPhase === 'idle') { enterFs(); setUiPhase('playing'); }
         else if (uiPhase === 'playing') launchStuckBalls();
       } else if (e.code === 'KeyF') {
@@ -339,7 +374,7 @@ export function PlayPage() {
       window.removeEventListener('keydown', kd);
       window.removeEventListener('keyup', ku);
     };
-  }, [uiPhase, launchStuckBalls, togglePause, toggleFs, enterFs]);
+  }, [uiPhase, launchStuckBalls, togglePause, toggleFs, enterFs, castNovaBeam, castEmergencyShield]);
 
   // Main 60fps canvas loop
   useEffect(() => {
@@ -379,6 +414,7 @@ export function PlayPage() {
         s.bricksBrokenRun += 1;
         s.combo = Math.min(8, s.combo + 1);
         s.comboTimer = 2.6;
+        s.charge = Math.min(100, s.charge + 10);
         const pts = (b.kind === 'nova' ? 180 : 100 * b.maxHp) * s.combo;
         s.score += pts;
 
@@ -493,6 +529,7 @@ export function PlayPage() {
       if (s.wideTimer > 0) s.wideTimer = Math.max(0, s.wideTimer - dt);
       if (s.shieldTimer > 0) s.shieldTimer = Math.max(0, s.shieldTimer - dt);
       if (s.slowTimer > 0) s.slowTimer = Math.max(0, s.slowTimer - dt);
+      if (s.novaBeam > 0) s.novaBeam = Math.max(0, s.novaBeam - dt);
       if (s.comboTimer > 0) {
         s.comboTimer -= dt;
         if (s.comboTimer <= 0) s.combo = 1;
@@ -747,6 +784,7 @@ export function PlayPage() {
           slow: Math.ceil(s.slowTimer),
           stuck: s.balls.some((b) => b.stuck),
           remaining: rem,
+          charge: Math.floor(s.charge),
         });
       }
     };
@@ -971,6 +1009,18 @@ export function PlayPage() {
       }
       ctx.restore();
 
+      // Floating Prism Nova Beam visual
+      if (s.novaBeam > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, s.novaBeam * 2.6);
+        ctx.shadowColor = '#22D3EE'; ctx.shadowBlur = 24;
+        ctx.fillStyle = '#38BDF8';
+        ctx.fillRect(s.novaBeamX - 36, 10, 72, PADDLE_Y - 16);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(s.novaBeamX - 14, 10, 28, PADDLE_Y - 16);
+        ctx.restore();
+      }
+
       // Floating callouts
       for (const fl of s.floaters) {
         ctx.globalAlpha = Math.max(0, fl.life);
@@ -1169,35 +1219,46 @@ export function PlayPage() {
         </div>
 
         {/* Side Status & Control Rail (outside canvas!) */}
-        <aside className="pb-card p-3 lg:w-44 shrink-0 flex flex-row lg:flex-col justify-between gap-2.5">
-          <div className="flex flex-row lg:flex-col gap-2 w-full">
-            <div className="hidden lg:block text-[10px] font-bold uppercase tracking-widest text-cyan-300 px-1">Actions</div>
-            <button
-              type="button"
-              onClick={launchStuckBalls}
-              disabled={uiPhase !== 'playing' || !hud.stuck}
-              className={`rounded-xl border px-3 py-2.5 text-left text-xs font-bold transition ${
-                uiPhase === 'playing' && hud.stuck
-                  ? 'border-cyanfx bg-cyanfx/20 text-white'
-                  : 'border-edge bg-vault text-slate-500'
-              }`}
-            >
-              <div className="font-mono text-[10px] text-cyan-300">[WASD / Space]</div>
-              <div className="mt-0.5">{hud.stuck ? 'Launch Ball' : 'In Play'}</div>
-            </button>
+        <aside className="pb-card p-3 lg:w-52 shrink-0 flex flex-row lg:flex-col justify-between gap-2.5">
+          <div className="flex flex-col gap-2 w-full">
+            <div className="hidden lg:block text-[10px] font-bold uppercase tracking-widest text-cyan-300 px-1">Prism Skills</div>
 
-            <div className="flex flex-row lg:flex-col gap-1.5 text-[10px] font-bold">
-              {hud.laser > 0 && <span className="rounded-lg bg-pink-950/80 border border-prism/50 px-2.5 py-1 text-pink-200">Laser {hud.laser}s</span>}
-              {hud.shield > 0 && <span className="rounded-lg bg-violet-950/80 border border-violetfx/50 px-2.5 py-1 text-violet-200">Shield {hud.shield}s</span>}
-              {hud.wide > 0 && <span className="rounded-lg bg-emerald-950/80 border border-emeraldfx/50 px-2.5 py-1 text-emerald-200">Wide {hud.wide}s</span>}
-              {hud.slow > 0 && <span className="rounded-lg bg-amber-950/80 border border-amberfx/50 px-2.5 py-1 text-amber-200">Slow {hud.slow}s</span>}
+            <div>
+              <div className="flex justify-between text-[10px] font-bold text-cyan-200 mb-1">
+                <span>Charge</span><span>{hud.charge}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-vault border border-edge overflow-hidden">
+                <div className="h-full bg-gradient-to-r from-cyanfx via-violetfx to-prism transition-all" style={{ width: `${hud.charge}%` }} />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 lg:grid-cols-1 gap-1.5">
+              <button type="button" onClick={launchStuckBalls} disabled={uiPhase !== 'playing' || !hud.stuck} className={`rounded-xl border px-2.5 py-2 text-left text-xs font-bold transition ${uiPhase === 'playing' && hud.stuck ? 'border-cyanfx bg-cyanfx/20 text-white' : 'border-edge bg-vault text-slate-500'}`}>
+                <div className="font-mono text-[10px] text-cyan-300">[A / Space]</div>
+                <div className="text-[11px]">{hud.stuck ? 'Launch' : 'In Play'}</div>
+              </button>
+              <button type="button" onClick={castEmergencyShield} disabled={uiPhase !== 'playing' || hud.charge < 50} className={`rounded-xl border px-2.5 py-2 text-left text-xs font-bold transition ${uiPhase === 'playing' && hud.charge >= 50 ? 'border-violetfx bg-violetfx/20 text-white' : 'border-edge bg-vault text-slate-500'}`}>
+                <div className="font-mono text-[10px] text-violet-300">[D] 50%</div>
+                <div className="text-[11px]">Aegis Floor</div>
+              </button>
+              <button type="button" onClick={castNovaBeam} disabled={uiPhase !== 'playing' || hud.charge < 100} className={`rounded-xl border px-2.5 py-2 text-left text-xs font-bold transition ${uiPhase === 'playing' && hud.charge >= 100 ? 'border-prism bg-prism/25 text-white animate-pulse' : 'border-edge bg-vault text-slate-500'}`}>
+                <div className="font-mono text-[10px] text-pink-300">[W] 100%</div>
+                <div className="text-[11px]">Nova Beam</div>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1 text-[10px] font-bold">
+              {hud.laser > 0 && <span className="rounded-lg bg-pink-950/80 border border-prism/50 px-2 py-0.5 text-pink-200">Laser {hud.laser}s</span>}
+              {hud.shield > 0 && <span className="rounded-lg bg-violet-950/80 border border-violetfx/50 px-2 py-0.5 text-violet-200">Shield {hud.shield}s</span>}
+              {hud.wide > 0 && <span className="rounded-lg bg-emerald-950/80 border border-emeraldfx/50 px-2 py-0.5 text-emerald-200">Wide {hud.wide}s</span>}
+              {hud.slow > 0 && <span className="rounded-lg bg-amber-950/80 border border-amberfx/50 px-2 py-0.5 text-amber-200">Slow {hud.slow}s</span>}
             </div>
           </div>
 
           <div className="hidden lg:block border-t border-edge/70 pt-2.5 space-y-1 text-[10px] text-slate-400">
             <div className="font-bold uppercase tracking-widest text-slate-300">Controls</div>
             <div><strong className="text-white">← →</strong> Move Paddle</div>
-            <div><strong className="text-white">WASD / Click</strong> Launch</div>
+            <div><strong className="text-white">W</strong> Nova Beam • <strong className="text-white">D</strong> Shield</div>
             <div><strong className="text-white">F</strong> Fullscreen • <strong className="text-white">P</strong> Pause</div>
             <div className="pt-1 text-cyan-300">Bricks left: {hud.remaining}</div>
           </div>
